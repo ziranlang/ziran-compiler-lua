@@ -6,6 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 COMPILER = ROOT.parents[1]
 NAME = "lua"
+DISPLAY_NAME = "Lua"
+SOURCE_ENDINGS = (".lua",)
 CORE_CONTRACT = 2
 MAKE_PREFIX = "LUA_FRONTEND"
 ARCHIVE = "libziran-lua.a"
