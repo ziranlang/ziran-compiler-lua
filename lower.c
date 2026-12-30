@@ -2318,25 +2318,32 @@ static void statement(Emit *e, LuaNode *n) {
   }
 }
 
+/* Only uncaptured locals survive a statement. Reuse the temporaries after
+   recording the frame size, keeping cell operands out of future locals. */
+static uint32_t lower_statement(Emit *e, LuaNode *n, int clear) {
+  uint32_t mark = e->registers;
+  statement(e, n);
+  if (e->registers > e->peak) {
+    e->peak = e->registers;
+  }
+  uint32_t used = e->registers;
+  mark += kept_registers(n);
+  if (clear) {
+    clear_registers(e, mark);
+  }
+  e->registers = mark < e->cell_end ? e->cell_end : mark;
+  return used;
+}
+
 static void lower_block(Emit *e, LuaNode *statements) {
-  /* A statement keeps only its new, uncaptured locals, allocated before
-     its temporaries. Reuse the rest, retaining the peak for the frame size
-     and for the CLEAR that releases the block's roots on exit. */
   uint32_t peak = e->registers;
   for (LuaNode *n = statements; n; n = n->next) {
-    uint32_t mark = e->registers;
-    statement(e, n);
-    if (e->registers > peak) {
-      peak = e->registers;
-    }
-    if (peak > e->peak) {
-      e->peak = peak;
-    }
-    e->registers = mark + kept_registers(n);
-    if (e->registers < e->cell_end) {
-      e->registers = e->cell_end;
+    uint32_t used = lower_statement(e, n, 0);
+    if (used > peak) {
+      peak = used;
     }
   }
+  /* The enclosing scope clears every register used in this block. */
   e->registers = peak;
 }
 
@@ -2576,9 +2583,7 @@ static uint32_t lower_chunk(Frontend *f, SourceModule *m, int loaded, Arena *scr
   }
   prologue(&e);
   for (LuaNode *n = lua->chunk->body; n; n = n->next) {
-    uint32_t mark = e.registers;
-    statement(&e, n);
-    clear_registers(&e, mark + kept_registers(n));
+    lower_statement(&e, n, 1);
   }
   if (f->entry == m && !loaded && !direct) {
     global_modules(&e, lua, 1);
