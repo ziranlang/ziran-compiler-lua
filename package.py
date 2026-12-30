@@ -20,6 +20,8 @@ EXPORTS = (
 # The portable frontend restores its SDK libraries from prelink records.
 REQUIRES = ()
 PORTABLE_REQUIRES = REQUIRES
+USES_TREE = False
+USES_JVM = False
 
 
 if __name__ == "__main__":
