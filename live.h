@@ -36,7 +36,8 @@ static void dispose_loader(void *data) {
   free(loader);
 }
 
-static const ZxClass loader_class = {"chunk compiler", dispose_loader, NULL};
+static const ZxClass loader_class = {.name = "chunk compiler",
+                                     .finalize = dispose_loader};
 
 /* Suspended callers can still hold pointers into the old arrays. Keep
  * their storage alive, sharing the same module globals and code buffers. */
