@@ -17,9 +17,9 @@ EXPORTS = (
     "lua_dump_tokens", "lua_language", "lua_lex_next", "lua_lex_peek", "lua_lex_start",
     "lua_lower", "lua_parse", "lua_token_name",
 )
-# The Lua host archive uses only core symbols. Portable builds also read C libraries.
+# The portable frontend restores its SDK libraries from prelink records.
 REQUIRES = ()
-PORTABLE_REQUIRES = REQUIRES + ("c99",)
+PORTABLE_REQUIRES = REQUIRES
 
 
 if __name__ == "__main__":

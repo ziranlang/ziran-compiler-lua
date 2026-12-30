@@ -7,6 +7,11 @@ codegen emitter and runtime headers, never on another frontend. `compile.c` is
 an optional source-to-ZX01 service for the compatibility module's loaders;
 it is not part of the host archive or the runner.
 
+From the SDK root, `python3 -B src/compiler/tools/bootstrap.py --languages lua
+-o /tmp/compiler-lua.zx` prepares the Lua library records and builds a portable
+compiler without the C or TypeScript frontend. Keep the matching SDK records
+in `build/library-records`. Select `lua,c99` for programs importing C source.
+
 Use this compiler checkout and its pinned SDK dependencies, with Git, Python
 3.12+, Make, a GNU11 C compiler, `ar` and `nm` available:
 
