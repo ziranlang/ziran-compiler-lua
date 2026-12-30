@@ -1,3 +1,4 @@
 lua_number_sharing.py
 lua_literal_output.py
 lua_chunk_registers.py
+native_loops.py
