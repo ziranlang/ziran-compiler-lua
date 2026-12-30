@@ -85,7 +85,7 @@ static void library_stub(Frontend *f, SourceModule *m) {
   }
   SourceModule *library = source_alloc(&f->arena, sizeof *library);
   Symbol *entries = source_alloc(&f->arena, LUA_LIB_COUNT * sizeof *entries);
-  LuaModule *lua = m->lua;
+  LuaModule *lua = m->language_data;
   library->index = 0;
   lua->library = library;
   for (unsigned i = 0; i < LUA_LIB_COUNT; i++) {
@@ -131,8 +131,8 @@ static int compile_chunk(Frontend *f, SourceModule *m, int live) {
   if (setjmp(failure)) {
     return 0;
   }
-  m->lua = lua_parse(f, m, NULL);
-  LuaModule *lua = m->lua;
+  m->language_data = lua_parse(f, m, NULL);
+  LuaModule *lua = m->language_data;
   lua->dumpable = live == 1;
   if (live && m->source.length >= 6 && m->source.text[0] == 27 && m->source.text[5]) {
     LuaNode *n = lua->chunk->body;
@@ -179,7 +179,7 @@ static ZxValue compile(ZxRuntime *r, const ZxValue *args, size_t count, int live
     result[1] = zx_utf8(r, f.arena.script_error);
   } else if (live == 2) {
     zx_raise_runtime(r);
-    result[0] = inspect_chunk(r, &compiler.program, m.lua,
+    result[0] = inspect_chunk(r, &compiler.program, m.language_data,
                               length >= 6 && text[0] == 27 && text[5]);
   } else if (live) {
     zx_raise_runtime(r);

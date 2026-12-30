@@ -83,7 +83,7 @@ static int range_argument(RangeArg *arg, LuaNode *node, LuaVar *index,
 }
 
 static const char *range_provider(Emit *e, int map) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   if (e->runtime_chunk || lua->families[LUA_FAMILY_DEBUG]) {
     return NULL;
   }
@@ -113,7 +113,7 @@ static void emit_series(Emit *e, Words *call, RangeArg *args, unsigned count) {
 }
 
 static uint32_t guard_math_entry(Emit *e, const char *name) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   uint32_t guard = TEMP(e, GLOBAL_GET, (uint32_t)lua->library->index,
                         (uint32_t)lua->math_guard->slot);
   uint32_t valid = TEMP(e, CALL, guard, environment(e), string(e, name, strlen(name)));
@@ -253,7 +253,7 @@ static uint32_t method_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t li
     if (count == 8) {
       return UINT32_MAX;
     }
-    if (!temp && !width && ((LuaModule *)e->module->lua)->math_guard &&
+    if (!temp && !width && ((LuaModule *)e->module->language_data)->math_guard &&
         scaled_floor(&args[count], p, index)) {
       floor_guard = 1;
     } else if (!range_argument(&args[count], p, index, temp, binding) ||
@@ -379,7 +379,7 @@ static int range_literal(LuaNode *n, uint32_t *out) {
 static uint32_t periodic_sum(Emit *e, LuaNode *loop) {
   LuaNode *stmt = loop->d->a;
   uint32_t first, last, step = 1, modulus, factor = 1, offset = 0;
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   if (e->runtime_chunk || lua->families[LUA_FAMILY_DEBUG] || !stmt || stmt->next ||
       stmt->kind != LUA_ASSIGN || stmt->a->next || stmt->a->kind != LUA_LOCAL ||
       stmt->a->var->captured || loop->vars->captured || stmt->a->var == loop->vars ||
@@ -509,7 +509,7 @@ static uint32_t checked_pair(Emit *e, LuaNode *loop, uint32_t start, uint32_t li
  * original iteration. The Lua module checks math.abs without invoking any
  * user lookup, so replacement functions and __index retain their effects. */
 static uint32_t checked_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t limit) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *stmt = loop->d->a;
   if (!stmt || loop->vars->captured ||
       (loop->c && (loop->c->kind != LUA_NUMBER || loop->c->number != 1)) ||
@@ -584,7 +584,7 @@ static int same_index(LuaNode *node, LuaNode *array, LuaVar *index) {
 }
 
 static uint32_t call_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t limit) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *stmt = loop->d->a;
   LuaVar *index = loop->vars;
   /* A native writer may consume an array element just incremented in
@@ -726,7 +726,7 @@ static LuaNode *row_call(LuaNode *stmt, LuaVar *index) {
  * exchange the first call's temporary with the second. Both calls must
  * resolve through the same lexical table and use literal format strings. */
 static uint32_t checked_rows(Emit *e, LuaNode *loop, uint32_t start, uint32_t limit) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaVar *index = loop->vars;
   LuaNode *first = loop->d->a;
   LuaNode *write = row_call(first, index);
@@ -880,7 +880,7 @@ static uint32_t record_assignment(Emit *e, const char *provider, LuaNode *stmt,
  * an enclosing repetition only when it has no other statements and its
  * induction variable never participates in the inner loop. */
 static uint32_t record_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t limit) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *inner = loop->d->a;
   if (!inner || inner->next || loop->vars->captured || e->runtime_chunk ||
       lua->families[LUA_FAMILY_DEBUG] ||
@@ -948,7 +948,7 @@ static uint32_t record_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t li
  * including an optional remainder or selection of two strings. A check
  * skips the original loop only if every comparison would succeed. */
 static uint32_t array_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t limit) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *stmt = loop->d->a;
   LuaVar *index = loop->vars;
   if (!stmt || stmt->next || index->captured || e->runtime_chunk ||
@@ -1031,7 +1031,7 @@ static uint32_t array_range(Emit *e, LuaNode *loop, uint32_t start, uint32_t lim
  * of successful checks and resume the ordinary loop for any remainder.
  * This includes the terminal call, so even empty iterators run normally. */
 static void count_rows(Emit *e, LuaNode *loop, uint32_t iterator) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *stmt = loop->d->a;
   if (!stmt || e->runtime_chunk || lua->families[LUA_FAMILY_DEBUG]) {
     return;

@@ -190,7 +190,7 @@ static uint32_t text_hash(const char *text, size_t length) {
 }
 
 static uint32_t string(Emit *e, const char *text, size_t length) {
-  if (((LuaModule *)e->module->lua)->scalar_output) {
+  if (((LuaModule *)e->module->language_data)->scalar_output) {
     /* The whole-root proof excludes byte operations and validates every
      * literal. Decode with the shared frontend path, preserving NULs and
      * supplementary characters rather than treating UTF-8 bytes as units. */
@@ -223,7 +223,7 @@ static uint32_t source_line(Emit *e, size_t offset) {
 /* Reserve scratch registers only for the event call. Statement lowering
  * depends on new locals starting at the original register frontier. */
 static void debug_event(Emit *e, double code) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   SourceModule *debug = lua->families[LUA_FAMILY_DEBUG];
   if (!debug) {
     return;
@@ -398,7 +398,7 @@ static uint32_t describe(Emit *e, LuaNode *n) {
 
 /* The slot of a ziran/lua module entry, as a value for CALL. */
 static uint32_t entry(Emit *e, int which) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   return TEMP(e, GLOBAL_GET, (uint32_t)lua->library->index,
               (uint32_t)lua->entries[which]->slot);
 }
@@ -408,7 +408,7 @@ static uint32_t entry(Emit *e, int which) {
    and a runtime chunk reads the image's export table — the generic imported
    module handling — so no loader hardcodes library export names. */
 static uint32_t named_entry(Emit *e) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   if (e->runtime_chunk) {
     ZxRuntime *r = e->frontend->runtime;
     ZxModule *module = &r->program.modules[lua->library->index];
@@ -520,7 +520,7 @@ static const LuaNode *last_argument(const LuaNode *n) {
 }
 
 static uint32_t scalar_os_entry(Emit *e, int op) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   return TEMP(e, GLOBAL_GET, (uint32_t)lua->families[LUA_FAMILY_OS]->index,
               (uint32_t)lua->scalar_os[op]->slot);
 }
@@ -556,7 +556,7 @@ static void require_scalar_number(Emit *e, LuaNode *operand, uint32_t value,
 /* A failed calendar conversion yields nil. Test the result before formatting
  * so that an empty string or a timestamp of zero keeps its actual type. */
 static uint32_t optional_text(Emit *e, int kind, uint32_t value, int type) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   uint32_t result = fresh(e);
   uint32_t missing =
       TEMP(e, CALL, TEMP(e, BUILTIN, ZX_BUILTIN_SAME_VALUE), value, nil(e));
@@ -615,7 +615,7 @@ static uint32_t scalar_text(Emit *e, LuaNode *node, uint32_t value) {
       size_t length = integer_text(text, sizeof text, node->number);
       return string(e, text, length);
     }
-    LuaModule *lua = e->module->lua;
+    LuaModule *lua = e->module->language_data;
     uint32_t format = TEMP(e, GLOBAL_GET, (uint32_t)lua->number_format->index,
                            (uint32_t)lua->number_text->slot);
     return TEMP(e, CALL, format, value);
@@ -721,7 +721,7 @@ static uint32_t scalar_print(Emit *e, LuaNode *args) {
  * Preserve normal calls for overrides, extra results and debug hooks. */
 static uint32_t dense_call(Emit *e, LuaNode *n, uint32_t callee, const Words *args,
                            int keep, uint32_t result, int tail) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   if (n->kind != LUA_CALL || n->a->kind != LUA_INDEX || n->a->b->kind != LUA_STRING ||
       args->count != 1 || e->runtime_chunk || lua->families[LUA_FAMILY_DEBUG]) {
     return UINT32_MAX;
@@ -771,7 +771,7 @@ static uint32_t dense_call(Emit *e, LuaNode *n, uint32_t callee, const Words *ar
 }
 
 static uint32_t call(Emit *e, LuaNode *n, unsigned flags) {
-  if (((LuaModule *)e->module->lua)->scalar_output) {
+  if (((LuaModule *)e->module->language_data)->scalar_output) {
     if (n->a->kind == LUA_INDEX) {
       if (n->op == LUA_OS_CLOCK) {
         /* ZX's C clock already yields whole process microseconds. */
@@ -1067,7 +1067,7 @@ static int boolean_expression(const LuaNode *n) {
  * and String is true, including zero, NaN and empty text. Unproven values keep
  * the Lua module's predicate. The expression has already been evaluated. */
 static uint32_t predicate(Emit *e, const LuaNode *n, uint32_t value, int invert) {
-  const LuaModule *lua = e->module->lua;
+  const LuaModule *lua = e->module->language_data;
   int scalar = (lua->scalar_output || lua->numeric_locals) ? n->scalar_kind : 0;
   if (scalar == LUA_SCALAR_NUMBER || scalar == LUA_SCALAR_STRING) {
     value = TEMP(e, BOOLEAN, 1);
@@ -1266,16 +1266,15 @@ static unsigned char *private_import(Emit *e, LuaNode *require,
   if (e->runtime_chunk) {
     return NULL;
   }
-  const LuaModule *lua = e->module->lua;
+  const LuaModule *lua = e->module->language_data;
   LuaVar *var = import_local(lua->chunk->body, require);
   if (!var || var->function != lua->chunk || e->frontend->package_entry) {
     return NULL;
   }
   const SourceModule *root = e->frontend->entry;
-  if (root->lua &&
-      !(root->source.length > 7 && !strncmp(root->source.text, "--!view", 7) &&
-        strchr("\r\n", root->source.text[7])) &&
-      publishes_result(((const LuaModule *)root->lua)->chunk->body)) {
+  if (root->language == e->module->language && root->language_data &&
+      !root->default_view &&
+      publishes_result(((const LuaModule *)root->language_data)->chunk->body)) {
     return NULL;
   }
   for (SourceModule *source = e->frontend->modules; source; source = source->next) {
@@ -1283,7 +1282,8 @@ static unsigned char *private_import(Emit *e, LuaNode *require,
         strstr(source->path, "/lua/package.c")) {
       return NULL;
     }
-    const LuaModule *other = source->lua;
+    const LuaModule *other =
+        source->language == e->module->language ? source->language_data : NULL;
     if (other &&
         (other->loadable || !import_environment(other->chunk->body, NULL, 0))) {
       return NULL;
@@ -1318,7 +1318,7 @@ static uint32_t require_value(Emit *e, LuaNode *n, int discarded) {
                 environment(e));
   }
   ZxProgram *p = &e->frontend->runtime->program;
-  if (m->lua) {
+  if (m->language == e->module->language && m->language_data) {
     return TEMP(e, GLOBAL_GET, (uint32_t)m->index, MODULE_RESULT);
   }
   ZxModule *module = &p->modules[m->index];
@@ -1370,7 +1370,7 @@ static int numeric_expression(Emit *e, const LuaNode *n) {
   if (!n) {
     return 0;
   }
-  const LuaModule *lua = e->module->lua;
+  const LuaModule *lua = e->module->language_data;
   if ((lua->scalar_output || lua->numeric_locals) &&
       n->scalar_kind == LUA_SCALAR_NUMBER) {
     return 1;
@@ -1425,7 +1425,7 @@ static uint32_t comparison(Emit *e, LuaNode *n, int op) {
     return compare_numbers(e, op, a, b);
   }
   if (op == ZX_LUA_EQ || op == ZX_LUA_NE) {
-    const LuaModule *lua = e->module->lua;
+    const LuaModule *lua = e->module->language_data;
     if (lua->scalar_output && n->a->scalar_kind && n->b->scalar_kind) {
       /* This closed proof admits only primitives, with valid UTF-8 strings
        * and one nil representation. Equality needs neither conversion nor
@@ -1468,7 +1468,7 @@ static uint32_t comparison(Emit *e, LuaNode *n, int op) {
 static uint32_t arithmetic(Emit *e, LuaNode *n) {
   uint32_t a = expression(e, n->a), b = expression(e, n->b);
   int left = numeric_expression(e, n->a), right = numeric_expression(e, n->b);
-  if (((LuaModule *)e->module->lua)->scalar_output) {
+  if (((LuaModule *)e->module->language_data)->scalar_output) {
     if (n->a->scalar_kind == LUA_OPTIONAL_NUMBER) {
       require_scalar_number(e, n->a, a, 0);
     }
@@ -1598,7 +1598,7 @@ static uint32_t expression(Emit *e, LuaNode *n) {
     return table(e, n);
   case LUA_BINARY:
     if (n->op == LUA_OP_CONCAT) {
-      if (((LuaModule *)e->module->lua)->scalar_output) {
+      if (((LuaModule *)e->module->language_data)->scalar_output) {
         uint32_t a = expression(e, n->a), b = expression(e, n->b);
         a = scalar_text(e, n->a, a);
         b = scalar_text(e, n->b, b);
@@ -1626,7 +1626,7 @@ static uint32_t expression(Emit *e, LuaNode *n) {
       return TEMP(e, UNARY, 1, a);
     }
     if (n->op == ZX_LUA_LEN) {
-      if (((LuaModule *)e->module->lua)->scalar_output && n->scalar_known &&
+      if (((LuaModule *)e->module->language_data)->scalar_output && n->scalar_known &&
           n->scalar_kind == LUA_SCALAR_NUMBER) {
         return number(e, n->number);
       }
@@ -1651,7 +1651,7 @@ static uint32_t expression(Emit *e, LuaNode *n) {
     return literal_read(e, environment(e), n, missing);
   }
   case LUA_INDEX: {
-    if (((LuaModule *)e->module->lua)->scalar_output) {
+    if (((LuaModule *)e->module->language_data)->scalar_output) {
       LuaNode *format = n->a->list;
       OsCivil civil;
       if (constant_utc(format, &civil, n->op)) {
@@ -2104,7 +2104,7 @@ static uint32_t for_number(Emit *e, LuaNode *n, uint32_t operand) {
  * observable intervening stores may hand the rest of its loop to a trace. */
 static uint32_t trace_reduction(Emit *e, LuaNode *loop, uint32_t counter,
                                 uint32_t limit, uint32_t step) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   LuaNode *stmt = loop->d->a;
   if (!lua->jit_step || !stmt || stmt->next || stmt->kind != LUA_ASSIGN ||
       stmt->a->next || stmt->a->kind != LUA_LOCAL || stmt->a->var->captured ||
@@ -2460,7 +2460,7 @@ static uint32_t function_value(Emit *e, LuaFunction *function) {
   push(e, &args, TEMP(e, CELL_LOCAL, cell));
   e->cell_end = e->registers;
   uint32_t closure = temporary(e, ZX_OP_CLOSURE, args.data, args.count);
-  if (((LuaModule *)e->module->lua)->dumpable) {
+  if (((LuaModule *)e->module->language_data)->dumpable) {
     size_t length;
     char *bytes = lua_dump_tokens(&e->module->source, function, &length);
     uint32_t key = string(e, LUA_DUMP_KEY, sizeof LUA_DUMP_KEY - 1);
@@ -2474,7 +2474,7 @@ static uint32_t function_value(Emit *e, LuaFunction *function) {
 /* The globals of this program, with every library the file names in them.
    PROVIDED is the environment that existed before, or nil. */
 static void open_environment(Emit *e, uint32_t provided) {
-  LuaModule *lua = e->module->lua;
+  LuaModule *lua = e->module->language_data;
   if (lua->closed_environment) {
     /* Without globals, calls, functions or string indexing, nothing can
      * observe an environment. Do not root the general table constructor. */
@@ -2555,7 +2555,7 @@ static void global_modules(Emit *e, LuaModule *lua, int after) {
    environment, when the cell is empty, and stores the module's value. */
 static uint32_t lower_chunk(Frontend *f, SourceModule *m, int loaded, Arena *scratch,
                             const size_t *lines, size_t line_count) {
-  LuaModule *lua = m->lua;
+  LuaModule *lua = m->language_data;
   Emit e;
   start_function(&e, f, m, lua->chunk, 1, scratch);
   e.runtime_chunk = loaded;
@@ -2614,7 +2614,7 @@ static uint32_t finish_adapter(Emit *e, uint32_t result, uint32_t type) {
 }
 
 void lua_lower(Frontend *f, SourceModule *m, int runtime_chunk) {
-  LuaModule *lua = m->lua;
+  LuaModule *lua = m->language_data;
   ZxProgram *p = &f->runtime->program;
   /* Dynamic load can abandon nested emitters on a syntax error. Its caller
      releases the frontend arena on both success and failure. For a static

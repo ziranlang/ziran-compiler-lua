@@ -2,6 +2,7 @@
  * globals. The parser and ZX emitter are also used by the Lua chunk loader. */
 #include "lua.h"
 #include "../../core/language.h"
+#include "../../core/profile.h"
 #include "operations.h"
 #include "../../driver/packages/packages.h"
 #include "../../../platform/files.h"
@@ -56,6 +57,20 @@ typedef struct Skipped {
   struct Skipped *next;
 } Skipped;
 
+typedef struct {
+  Skipped *skipped;
+  int depth, files;
+  unsigned texts;
+} LuaBuild;
+
+static LuaBuild *lua_build(Frontend *f) {
+  return language_state(f, &lua_language, sizeof(LuaBuild));
+}
+
+static int file_only(Frontend *f) {
+  return lua_build(f)->files != 0;
+}
+
 /* A file that no source names may be no Lua file for this program at all. Read
  * it apart first, so that an error in it only leaves it out. */
 static int parses(Frontend *f, char *path, const char *text) {
@@ -96,21 +111,21 @@ static SourceModule *loadable_module(Frontend *f, char *path, int named) {
   if (copy) {
     return copy;
   }
-  for (Skipped *s = f->lua_skipped; s; s = s->next) {
+  for (Skipped *s = lua_build(f)->skipped; s; s = s->next) {
     if (!strcmp(s->path, path)) {
       return NULL;
     }
   }
   if (!named && !parses(f, path, NULL)) {
     Skipped *s = source_alloc(&f->arena, sizeof *s);
-    *s = (Skipped){path, f->lua_skipped};
-    f->lua_skipped = s;
+    *s = (Skipped){path, lua_build(f)->skipped};
+    lua_build(f)->skipped = s;
     return NULL;
   }
-  f->lua_files++;
+  lua_build(f)->files++;
   copy = frontend_load_path(f, path, 1);
-  f->lua_files--;
-  ((LuaModule *)copy->lua)->loadable = 1;
+  lua_build(f)->files--;
+  ((LuaModule *)copy->language_data)->loadable = 1;
   return copy;
 }
 
@@ -164,7 +179,7 @@ static SourceModule *resolve_module(Frontend *f, SourceModule *source,
   if (!found) {
     return NULL;
   }
-  if (!f->lua_files) {
+  if (!lua_build(f)->files) {
     return frontend_load_path(f, found, 1);
   }
   size_t length = strlen(found);
@@ -172,10 +187,10 @@ static SourceModule *resolve_module(Frontend *f, SourceModule *source,
     return loadable_module(f, found, 0);
   }
   /* Other modules of a loadable file are ordinary ones. */
-  int files = f->lua_files;
-  f->lua_files = 0;
+  int files = lua_build(f)->files;
+  lua_build(f)->files = 0;
   SourceModule *m = frontend_load_path(f, found, 1);
-  f->lua_files = files;
+  lua_build(f)->files = files;
   return m;
 }
 
@@ -1769,8 +1784,8 @@ static void add_file(Loader *l, const char *path, int named) {
     return;
   }
   SourceModule *newest = f->modules, *m = loadable_module(f, found, named);
-  if (m && m->lua) {
-    ((LuaModule *)m->lua)->loadable = 1;
+  if (m && m->language_data) {
+    ((LuaModule *)m->language_data)->loadable = 1;
   }
   l->added |= f->modules != newest;
 }
@@ -1795,15 +1810,15 @@ static void add_text(Loader *l, const LuaNode *n) {
   *s = (Skipped){text, *l->seen};
   *l->seen = s;
   char path[32];
-  snprintf(path, sizeof path, "code %u.lua", f->lua_texts + 1);
+  snprintf(path, sizeof path, "code %u.lua", lua_build(f)->texts + 1);
   if (!parses(f, path, text)) {
     return;
   }
-  f->lua_files++;
-  f->lua_texts++;
+  lua_build(f)->files++;
+  lua_build(f)->texts++;
   SourceModule *m = frontend_load_text(f, path, text);
-  f->lua_files--;
-  ((LuaModule *)m->lua)->loadable = 1;
+  lua_build(f)->files--;
+  ((LuaModule *)m->language_data)->loadable = 1;
   l->added = 1;
 }
 
@@ -1890,7 +1905,9 @@ static void find_loads(Loader *l, const LuaNode *n) {
 }
 
 static LuaModule *module_at(const Loader *l, const SourceModule *m) {
-  return m == l->entry_module ? l->entry : m->lua;
+  return m == l->entry_module           ? l->entry
+         : m->language == &lua_language ? m->language_data
+                                        : NULL;
 }
 
 /* Added files can load further ones, so repeat until nothing is new. */
@@ -1919,9 +1936,9 @@ static void add_loads(Loader *l) {
 }
 
 static LuaModule *lua_parse_file(Frontend *f, SourceModule *m) {
-  f->lua_depth++;
+  lua_build(f)->depth++;
   LuaModule *lua = parse_module(f, m);
-  if (f->lua_depth == 1 && lua) {
+  if (lua_build(f)->depth == 1 && lua) {
     Skipped *seen = NULL;
     Loader base = {.frontend = f, .seen = &seen, .entry = lua, .entry_module = m};
     const LuaGlobal *global = NULL;
@@ -1943,16 +1960,23 @@ static LuaModule *lua_parse_file(Frontend *f, SourceModule *m) {
       add_loads(&l);
     }
   }
-  f->lua_depth--;
+  lua_build(f)->depth--;
   return lua;
 }
 
 static void read_file(Frontend *f, SourceModule *m) {
-  m->lua = lua_parse_file(f, m);
+  m->language_data = lua_parse_file(f, m);
+  m->default_view = m->language_data && m->source.length > 7 &&
+                    !strncmp(m->source.text, "--!view", 7) &&
+                    strchr("\r\n", m->source.text[7]);
 }
 
 static void lower_file(Frontend *f, SourceModule *m) {
+  CompilerProfile phase;
+  compiler_profile_enter(&phase, "lua.lower", m->path);
   lua_lower(f, m, 0);
+  compiler_profile_leave(&phase);
 }
 
-const Language lua_language = {.read = read_file, .lower = lower_file};
+const Language lua_language = {
+    .read = read_file, .lower = lower_file, .file_only = file_only};
