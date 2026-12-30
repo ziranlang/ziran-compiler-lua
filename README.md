@@ -71,7 +71,7 @@ adds functions to the caller. The verified image exposes its chunk closure
 through root entry slot zero and declares its compatibility dependency as
 `@external/ziran/lua/lua`, with exports resolved by name by the image loader.
 The compatibility module supplies the closure's environment after loading.
-`tests/compiler/lua_compiler_package.py` in the SDK checks the compiler's
+`src/compiler/frontends/lua/tests/sdk/lua_compiler_package.py` in the SDK checks the compiler's
 wire output, caller isolation and syntax errors against a fresh `libzx.a`.
 
 `lua.load` compiles in the same isolated program. On success the provider
@@ -102,7 +102,7 @@ both paths prove it. A later type change does not invalidate an earlier numeric
 operation. Loops and jumps still require every assignment to preserve Number;
 failure discards their whole proof. Scalar-only root
 results do not retain table interoperability helpers. The SDK's
-`tests/compiler/lua_reachability.py` checks returned values in saved and AOT
+`src/compiler/frontends/lua/tests/sdk/lua_reachability.py` checks returned values in saved and AOT
 execution, standalone native behavior and retained helpers for coercion and
 table results.
 
