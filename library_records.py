@@ -11,3 +11,6 @@ LUA_UNITS = ('lua', 'state', 'number_format', 'location', 'number_parse', 'base'
 
 MODULE = Path(__file__).resolve().parents[4] / 'modules/lua'
 GROUPS = {'lua': (LUA, {'lua-' + name: MODULE / (name + '.c') for name in LUA_UNITS})}
+
+# Ordinary package identities, with one record per source file.
+DEFAULT_PREFIXES = {'lua': ('lua', 'lua-')}
