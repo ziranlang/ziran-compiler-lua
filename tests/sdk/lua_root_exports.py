@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[6]
-BRIDGE = {"foreign_table", "foreign_get", "foreign_has", "foreign_set", "foreign_list"}
+BRIDGE = {"foreign_table", "foreign_get", "foreign_has", "foreign_set", "foreign_list", "foreign_view"}
 SCALARS = {
     "number": "return 42",
     "string": 'return "answer"',

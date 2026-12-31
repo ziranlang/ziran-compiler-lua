@@ -1607,8 +1607,8 @@ static int returns_foreign_value(const LuaNode *body) {
 /* Another language can import this image. Its property reads and writes on a Lua
  * table then use these exports of the image's own library. */
 static void keep_foreign(LuaModule *lua) {
-  static const char *const names[] = {"foreign_table", "foreign_get", "foreign_has",
-                                      "foreign_set", "foreign_list"};
+  static const char *const names[] = {"foreign_table", "foreign_get",  "foreign_has",
+                                      "foreign_set",   "foreign_list", "foreign_view"};
   for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
     Symbol *symbol = lua->library ? frontend_find(lua->library->scope, names[i], 0) : 0;
     if (symbol && lua->kept_count < LUA_BASE_LIMIT) {
