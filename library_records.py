@@ -13,4 +13,7 @@ MODULE = Path(__file__).resolve().parents[4] / 'modules/lua'
 GROUPS = {'lua': (LUA, {'lua-' + name: MODULE / (name + '.c') for name in LUA_UNITS})}
 
 # Ordinary package identities, with one record per source file.
-DEFAULT_PREFIXES = {'lua': ('lua', 'lua-')}
+GROUPS['lua-json'] = (
+    {'decode.lua': 'local json = require("ziran/lua/json")\nprint(json.decode("[1.25,2]", nil)[1])'},
+    {'lua-json': MODULE / 'json.c'}, (MODULE / 'zx-package.json',))
+DEFAULT_PREFIXES = {'lua': ('lua', 'lua-'), 'lua-json': ('lua', 'lua-')}
