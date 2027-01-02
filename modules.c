@@ -1422,9 +1422,9 @@ static int family_member(const LuaNode *node, const LuaNode *parent, const char 
 }
 
 static void select_family(LuaModule *lua, size_t k) {
-  static const char *const strings[] = {"byte",   "char",    "dump", "find",  "format",
-                                        "gmatch", "gsub",    "len",  "lower", "match",
-                                        "rep",    "reverse", "sub",  "upper", NULL};
+  static const char *const strings[] = {
+      "byte", "char",  "dump",  "find", "format",  "gfind", "gmatch", "gsub",
+      "len",  "lower", "match", "rep",  "reverse", "sub",   "upper",  NULL};
   static const char *const tables[] = {
       "array", "concat", "foreach", "foreachi", "getn",     "insert", "maxn",
       "move",  "remove", "setn",    "sort",     "torecord", NULL};
@@ -1466,7 +1466,10 @@ static void select_family(LuaModule *lua, size_t k) {
     }
     size_t n = lua->family_count[k]++;
     lua->family_names[k][n] = *names;
-    lua->family_members[k][n] = frontend_find(scope, *names, 0);
+    /* Lua 5.1 installs gfind and gmatch as the same function value. */
+    const char *entry =
+        k == LUA_FAMILY_STRING && !strcmp(*names, "gfind") ? "gmatch" : *names;
+    lua->family_members[k][n] = frontend_find(scope, entry, 0);
     if (!lua->family_members[k][n]) {
       source_error(&lua->families[k]->source, 0, "missing Lua member %s.%s", family,
                    *names);
